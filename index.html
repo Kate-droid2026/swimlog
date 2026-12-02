@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#176b91">
+<title>SwimLog – Schwimmtagebuch</title>
+<style>
+:root{--blue:#176b91;--light:#e8f4f8;--ink:#183746;--muted:#607985;--line:#d8e6eb}
+*{box-sizing:border-box}body{margin:0;background:#f4f8fa;color:var(--ink);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:linear-gradient(135deg,#176b91,#3d9fc0);color:white;padding:25px 18px 22px}
+header h1{margin:0;font-size:27px}header p{margin:5px 0 0;opacity:.9}
+main{max-width:680px;margin:auto;padding:16px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:-3px}
+.card,.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 2px 8px #1837460a}
+.stat-label{font-size:13px;color:var(--muted)}.stat-value{font-size:25px;font-weight:750;margin-top:3px}
+nav{display:flex;gap:8px;margin:17px 0;overflow:auto}
+nav button{border:1px solid var(--line);background:white;color:var(--ink);border-radius:999px;padding:10px 15px;font-weight:650;white-space:nowrap}
+nav button.active{background:var(--blue);color:white;border-color:var(--blue)}
+h2{font-size:19px;margin:0 0 14px}
+label{display:block;font-size:14px;font-weight:650;margin:12px 0 6px}
+input{width:100%;padding:12px;border:1px solid #cbdce3;border-radius:10px;font:inherit;color:var(--ink);background:white}
+.primary{width:100%;margin-top:16px;background:var(--blue);color:white;border:0;border-radius:11px;padding:13px;font:700 16px inherit}
+.entry{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.entry:last-child{border:0}.entry small{display:block;color:var(--muted);margin-top:3px}
+.entry strong{white-space:nowrap}.delete{border:0;background:none;color:#a33;font-size:18px;padding:4px 8px}
+.hidden{display:none!important}.muted{color:var(--muted);font-size:14px}
+.monthbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.monthbar button{border:1px solid var(--line);background:white;border-radius:9px;padding:7px 12px}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+.dayname{font-size:12px;color:var(--muted);padding:5px 0}
+.day{min-height:42px;border-radius:9px;background:#f2f6f8;display:grid;place-items:center;font-size:14px}
+.day.swam{background:#cceaf4;color:#075578;font-weight:800;outline:1px solid #91cddd}
+.day.today{outline:2px solid var(--blue)}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<header><h1>🏊 SwimLog</h1><p>Dein persönliches Schwimmtagebuch</p></header>
+<main>
+<section class="stats">
+ <div class="card"><div class="stat-label">Gesamtstrecke</div><div class="stat-value" id="totalDistance">0 m</div></div>
+ <div class="card"><div class="stat-label">Gesamtdauer</div><div class="stat-value" id="totalDuration">0 min</div></div>
+</section>
+<nav>
+ <button class="active" data-tab="entry">Eintragen</button>
+ <button data-tab="history">Verlauf</button>
+ <button data-tab="calendar">Kalender</button>
+ <button data-tab="stats">Statistik</button>
+</nav>
+<section id="entry" class="panel">
+ <h2>Neue Schwimmeinheit</h2>
+ <form id="swimForm">
+  <label for="date">Datum</label><input id="date" type="date" required>
+  <label for="distance">Strecke in Metern</label><input id="distance" type="number" min="1" step="1" placeholder="z. B. 1000" required>
+  <label for="duration">Dauer in Minuten</label><input id="duration" type="number" min="1" step="1" placeholder="z. B. 30" required>
+  <button class="primary" type="submit">Schwimmeinheit speichern</button>
+ </form>
+ <p class="muted" id="message" aria-live="polite"></p>
+</section>
+<section id="history" class="panel hidden"><h2>Deine Schwimmeinheiten</h2><div id="entries"></div></section>
+<section id="calendar" class="panel hidden">
+ <h2>Schwimmkalender</h2>
+ <div class="monthbar"><button id="prevMonth" aria-label="Vorheriger Monat">‹</button><strong id="monthTitle"></strong><button id="nextMonth" aria-label="Nächster Monat">›</button></div>
+ <div class="calendar" id="calendarGrid"></div><p class="muted">Hellblau markierte Tage sind Schwimmtage.</p>
+</section>
+<section id="stats" class="panel hidden"><h2>Deine Statistik</h2><div id="statistics"></div></section>
+</main>
+<footer>Deine Einträge werden zunächst nur in diesem Browser auf diesem Gerät gespeichert.</footer>
+<script>
+const KEY='swimlog_entries_v1';
+let entries=JSON.parse(localStorage.getItem(KEY)||'[]');
+let shownMonth=new Date(); shownMonth.setDate(1);
+const $=id=>document.getElementById(id);
+$('date').value=new Date().toISOString().slice(0,10);
+function save(){localStorage.setItem(KEY,JSON.stringify(entries));render()}
+function fmtDate(s){return new Date(s+'T12:00:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})}
+function render(){
+ const distance=entries.reduce((a,e)=>a+e.distance,0), duration=entries.reduce((a,e)=>a+e.duration,0);
+ $('totalDistance').textContent=distance.toLocaleString('de-DE')+' m';
+ $('totalDuration').textContent=duration.toLocaleString('de-DE')+' min';
+ $('entries').innerHTML=entries.length? [...entries].sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="entry"><div><b>${fmtDate(e.date)}</b><small>${e.duration} Minuten</small></div><strong>${e.distance.toLocaleString('de-DE')} m</strong><button class="delete" data-delete="${e.id}" aria-label="Eintrag löschen">×</button></div>`).join(''):'<p class="muted">Noch keine Einträge. Deine erste Schwimmeinheit kannst du unter „Eintragen“ speichern.</p>';
+ $('statistics').innerHTML=`<p><b>${entries.length}</b> Schwimmeinheiten insgesamt</p><p><b>${(distance/1000).toLocaleString('de-DE',{maximumFractionDigits:2})} km</b> insgesamt geschwommen</p><p><b>${entries.length?(distance/entries.length).toLocaleString('de-DE',{maximumFractionDigits:0}):0} m</b> durchschnittliche Strecke pro Einheit</p><p><b>${duration.toLocaleString('de-DE')} Minuten</b> Gesamtzeit im Wasser</p>`;
+ renderCalendar();
+}
+$('swimForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const date=$('date').value,distance=Number($('distance').value),duration=Number($('duration').value);
+ if(!date||distance<=0||duration<=0)return;
+ entries.push({id:Date.now().toString(),date,distance,duration});
+ save();$('distance').value='';$('duration').value='';
+ $('message').textContent='Einheit gespeichert. Prima!'; 
+});
+$('entries').addEventListener('click',e=>{
+ const id=e.target.dataset.delete;if(!id)return;
+ if(confirm('Diesen Schwimmeintrag wirklich löschen?')){entries=entries.filter(x=>x.id!==id);save()}
+});
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+ ['entry','history','calendar','stats'].forEach(id=>$(id).classList.toggle('hidden',id!==b.dataset.tab));
+}));
+function renderCalendar(){
+ const y=shownMonth.getFullYear(),m=shownMonth.getMonth();
+ $('monthTitle').textContent=shownMonth.toLocaleDateString('de-DE',{month:'long',year:'numeric'});
+ const first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
+ const swimDates=new Set(entries.map(e=>e.date));
+ const today=new Date().toISOString().slice(0,10);
+ let out=['Mo','Di','Mi','Do','Fr','Sa','So'].map(x=>`<div class="dayname">${x}</div>`).join('');
+ for(let i=0;i<offset;i++)out+='<div></div>';
+ for(let d=1;d<=days;d++){const key=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+ out+=`<div class="day ${swimDates.has(key)?'swam':''} ${key===today?'today':''}" title="${swimDates.has(key)?'Schwimmeinheit':''}">${d}</div>`}
+ $('calendarGrid').innerHTML=out;
+}
+$('prevMonth').onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()-1);renderCalendar()};
+$('nextMonth').onclick=()=>{shownMonth.setMonth(shownMonth.getMonth()+1);renderCalendar()};
+render();
+</script>
+</body></html>
